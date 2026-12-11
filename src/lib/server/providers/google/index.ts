@@ -36,6 +36,8 @@ export function googleProvider(ctx: HttpCtx): PortabilityProvider {
 			? `https://myaccount.google.com/connections/link?project_number=${project}`
 			: undefined,
 		manageConsentUrl: 'https://myaccount.google.com/connections',
+		incrementalAuthNote:
+			'If Google shows "Error 400: invalid_request", this Google account most likely still has an active authorization for this app that already includes one of the groups you picked. Google will not add the same Data Portability scopes again. Remove the app at Google (Manage at provider), or use "Reset authorization" on the Grants page, then try again.',
 
 		authorizeUrl({ groups, state, codeChallenge }) {
 			const u = new URL(AUTH);

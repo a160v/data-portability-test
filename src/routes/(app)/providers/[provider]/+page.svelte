@@ -13,6 +13,10 @@
 		selected.some((id) => p.resourceGroups.find((g) => g.id === id)?.supportsTimeFilter)
 	);
 	const tooMany = $derived(selected.length > p.maxScopesPerRequest);
+
+	// Groups an active local grant already covers: the provider may refuse to consent to them again.
+	const granted = $derived(new Set(data.alreadyGranted));
+	const overlap = $derived(selected.filter((id) => granted.has(id)));
 </script>
 
 <svelte:head><title>{p.label} · Choose data</title></svelte:head>
@@ -43,6 +47,38 @@
 		{p.unavailableReason}
 	</div>
 {:else}
+	{#if p.incrementalAuthNote}
+		<div
+			class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+			role="note"
+		>
+			{p.incrementalAuthNote}
+			{#if p.manageConsentUrl}
+				<a
+					href={p.manageConsentUrl}
+					rel="external noopener"
+					target="_blank"
+					class="font-medium underline"
+				>
+					Manage at provider
+				</a>
+			{/if}
+		</div>
+	{/if}
+
+	{#if overlap.length}
+		<div
+			class="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+			role="alert"
+		>
+			You already have an active {p.label} grant that covers
+			{#each overlap as id, i (id)}{i ? ', ' : ''}<code>{id}</code>{/each}. Asking for
+			{overlap.length === 1 ? 'it' : 'them'} again will probably fail at {p.label}. Reset that grant
+			on the <a href={resolve('/(app)/grants')} class="font-medium underline">Grants page</a>
+			first, or untick {overlap.length === 1 ? 'it' : 'them'}.
+		</div>
+	{/if}
+
 	<form method="GET" action="/auth/{p.id}/start" class="mt-6 space-y-6">
 		{#each categories as cat (cat)}
 			<fieldset class="rounded-xl border border-slate-200 bg-white p-4">
@@ -64,6 +100,9 @@
 								<code class="text-xs text-slate-500">{g.id}</code>
 							</span>
 							<span class="flex flex-col items-end gap-1">
+								{#if granted.has(g.id)}<span class="rounded bg-red-100 px-1.5 text-xs text-red-800">
+										already granted
+									</span>{/if}
 								{#if g.sensitivity === 'restricted'}<span
 										class="rounded bg-amber-100 px-1.5 text-xs text-amber-800"
 									>

@@ -38,6 +38,7 @@ export function providerInfo(id: string): ProviderInfo {
 		maxScopesPerRequest: p.maxScopesPerRequest,
 		resourceGroups: p.resourceGroups,
 		renewalUrl: p.renewalUrl,
-		manageConsentUrl: p.manageConsentUrl
+		manageConsentUrl: p.manageConsentUrl,
+		incrementalAuthNote: p.incrementalAuthNote
 	};
 }

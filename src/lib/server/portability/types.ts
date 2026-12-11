@@ -64,6 +64,13 @@ export interface ProviderInfo {
 	/** e.g. Google's myaccount.google.com/connections link. */
 	renewalUrl?: string;
 	manageConsentUrl?: string;
+	/**
+	 * Set when the provider refuses a consent request that includes scopes the user already
+	 * granted (Google: "Error 400: invalid_request" on its own page, so we can't catch it on our
+	 * side). The provider page shows it before redirecting, and flags groups that an active local
+	 * grant already covers.
+	 */
+	incrementalAuthNote?: string;
 }
 
 export interface PortabilityProvider extends ProviderInfo {
