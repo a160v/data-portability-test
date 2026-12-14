@@ -8,6 +8,7 @@ import {
 	getImport,
 	importProgress,
 	previewImport,
+	retryGroup,
 	runImport,
 	type GroupPreview
 } from '#lib/server/chirp/imports.js';
@@ -31,7 +32,12 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
 	const imp = getImport(params.id, sid);
 	if (imp.status === 'awaiting_consent') redirect(303, '/mock-platform/import');
 
-	const rows = importProgress(sid, imp).map((p) => ({ ...p, label: labelOf(p.group) }));
+	const rows = importProgress(sid, imp).map((p) => ({
+		...p,
+		label: labelOf(p.group),
+		// "500 INTERNAL ..." and the like: Google's side, usually gone a minute later.
+		transient: 'error' in p && !!p.error && /^5\d\d\b/.test(p.error)
+	}));
 	const pending = rows.some((r) => r.state === 'in_progress');
 
 	let preview: GroupPreview[] = [];
@@ -62,6 +68,16 @@ export const actions: Actions = {
 			await checkNow(locals.sessionId, getImport(params.id, locals.sessionId));
 		} catch (e) {
 			return fail(502, { error: why(e) });
+		}
+	},
+	retry: async ({ params, request, locals }) => {
+		const sid = locals.sessionId;
+		const value = (await request.formData()).get('group');
+		const group = typeof value === 'string' ? value : '';
+		try {
+			await retryGroup(sid, getImport(params.id, sid), group);
+		} catch (e) {
+			return fail(isHttpError(e) ? e.status : 500, { error: `${labelOf(group)}: ${why(e)}` });
 		}
 	},
 	import: async ({ params, request, locals }) => {

@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { randomId } from '../crypto';
 import { sql } from '../db';
 import { getGrant } from '../portability/grants';
-import { initiateExports, listJobs, pollJob, type Job } from '../portability/jobs';
+import { initiateExports, listJobs, pollJob, retryJob, type Job } from '../portability/jobs';
 import {
 	deleteArchive,
 	ensureDownloaded,
@@ -161,6 +161,36 @@ export async function startExportsForImport(sessionId: string, importId: string,
 		importId,
 		sessionId
 	);
+}
+
+/**
+ * "Try again" on one group that did not work: Google could not start the export (a failed
+ * initiate call), or started it and then reported FAILED. Google calls both transient and allows a
+ * retry without a new consent; the saved grant is used. Anything else is left alone.
+ */
+export async function retryGroup(sessionId: string, imp: ChirpImport, group: string) {
+	if (imp.status !== 'collecting' || !imp.grantId)
+		error(409, 'This import is not waiting for Google any more.');
+	const row = importProgress(sessionId, imp).find((p) => p.group === group);
+	if (!row) error(400, 'That kind of content is not part of this import.');
+
+	if (row.state === 'failed') {
+		await retryJob(row.jobId, sessionId); // Google: a failed job can be retried up to 3 times
+		return;
+	}
+	if (row.state !== 'not_started') error(409, 'Nothing failed here, so there is nothing to retry.');
+
+	const [result] = await initiateExports(sessionId, imp.grantId, [group], imp.range);
+	const errors = { ...imp.startErrors };
+	if (result?.error) errors[group] = result.error;
+	else delete errors[group];
+	sql.run(
+		'UPDATE chirp_imports SET start_errors_json = ? WHERE id = ? AND session_id = ?',
+		JSON.stringify(errors),
+		imp.id,
+		sessionId
+	);
+	if (result?.error) error(502, result.error);
 }
 
 /**

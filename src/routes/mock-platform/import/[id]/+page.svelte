@@ -93,6 +93,20 @@
 				</p>
 			{:else if r.state === 'not_started' || r.state === 'failed'}
 				<p class="mt-1 text-sm text-red-800">{r.error ?? 'Google could not prepare this.'}</p>
+				{#if r.transient}
+					<p class="mt-1 text-sm text-slate-600">
+						This is a problem on Google's side, not with your permission. It is often gone a minute
+						later, so trying again is safe: you do not have to sign in again.
+					</p>
+				{/if}
+				<form method="POST" action="?/retry" use:enhance class="mt-3">
+					<input type="hidden" name="group" value={r.group} />
+					<button
+						class="rounded-lg border border-sky-300 px-3 py-1.5 text-sm text-sky-800 hover:bg-sky-50"
+					>
+						Try again
+					</button>
+				</form>
 			{/if}
 
 			<!-- The ZIP is a courtesy copy: Chirp reads it for you, nobody has to download it. -->

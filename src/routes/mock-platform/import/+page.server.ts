@@ -16,6 +16,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		available: google.available,
 		unavailableReason: google.unavailableReason ?? null,
 		manageUrl: google.manageConsentUrl ?? 'https://myaccount.google.com/connections',
+		redirectUri: google.redirectUri ?? '',
 		categories: IMPORT_CATEGORIES.map((c) => ({
 			...c,
 			sensitivity: sensitivity.get(c.group) ?? 'sensitive',

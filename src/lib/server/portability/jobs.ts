@@ -5,6 +5,7 @@ import { ProviderHttpError } from '../http';
 import { getProvider } from './registry';
 import { getGrant, markGrantRevoked, tokensFor } from './grants';
 import type { JobState, TimeRange } from './types';
+import { retryTransient } from './transient';
 
 export interface Job {
 	id: string;
@@ -121,7 +122,8 @@ export async function initiateExports(
 		const groupInfo = provider.resourceGroups.find((g) => g.id === groupId);
 		const useRange = effectiveRange && groupInfo?.supportsTimeFilter ? effectiveRange : undefined;
 		try {
-			const res = await provider.initiate(tokens, groupId, useRange);
+			// Every attempt shows up in the HTTP inspector.
+			const res = await retryTransient(() => provider.initiate(tokens, groupId, useRange));
 			const id = randomId(9);
 			const now = Date.now();
 			sql.run(
