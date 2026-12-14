@@ -8,6 +8,8 @@ A SvelteKit app that acts as a **third-party client of platform data-portability
 
 The full plan, API notes and the phase list are in [`docs/PLAN.md`](docs/PLAN.md).
 
+**Building a service on top of this alpha?** Start with [`docs/HANDOVER.md`](docs/HANDOVER.md): what is proven, what is not, what to keep, and a roadmap for a B2B import service for European platforms.
+
 ## Run it
 
 ```sh
@@ -67,4 +69,4 @@ Data (sqlite + downloaded archives) lives in `./data` (gitignored). Archives are
 
 ## Scripts
 
-`npm run dev` · `npm run check` · `npm run lint` · `npm run build` (adapter-node → `node build`)
+`npm run dev` · `npm test` (53 unit tests, no network needed) · `npm run check` · `npm run lint` · `npm run build` (adapter-node → `node build`)
