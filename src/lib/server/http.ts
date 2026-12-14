@@ -1,3 +1,6 @@
+import { createWriteStream, rmSync } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { env } from './env';
 import { sql } from './db';
 
@@ -111,6 +114,21 @@ export function logInbound(
 	log(ctx, method, url, status, ms, req, res, 'in');
 }
 
+/**
+ * The redirect to a provider's consent screen is a browser navigation, not a fetch, so it would
+ * never show up in the inspector. Log it, because "what exactly did we send Google?" is the first
+ * question when the consent screen shows an error. State and PKCE challenge are masked.
+ */
+export function logConsentRequest(ctx: HttpCtx, authorizeUrl: URL) {
+	const u = new URL(authorizeUrl);
+	const params: Record<string, string> = {};
+	for (const [k, v] of u.searchParams)
+		params[k] = k === 'state' || k === 'code_challenge' ? '…' : v;
+	for (const k of ['state', 'code_challenge'])
+		if (u.searchParams.has(k)) u.searchParams.set(k, '…');
+	log(ctx, 'GET', u.toString(), 303, 0, null, JSON.stringify(params, null, 2));
+}
+
 /** JSON (or form-encoded) API call with logging for the inspector. Throws ProviderHttpError on non-2xx. */
 export async function apiFetch<T>(
 	ctx: HttpCtx,
@@ -150,8 +168,11 @@ export async function apiFetch<T>(
 	return parsed as T;
 }
 
-/** Binary download (archive files from signed URLs). Logged without the body. */
-export async function downloadBytes(ctx: HttpCtx, url: string): Promise<Uint8Array> {
+/**
+ * Binary download (archive files from signed URLs), as a stream: a Google archive of YouTube
+ * videos is gigabytes and must never be held in memory. Logged without the body.
+ */
+export async function openDownload(ctx: HttpCtx, url: string): Promise<Response> {
 	const started = Date.now();
 	const res = await fetch(url);
 	log(
@@ -164,5 +185,48 @@ export async function downloadBytes(ctx: HttpCtx, url: string): Promise<Uint8Arr
 		res.ok ? `<${res.headers.get('content-length') ?? '?'} bytes>` : await res.clone().text()
 	);
 	if (!res.ok) throw new ProviderHttpError(res.status, await res.text(), url);
-	return new Uint8Array(await res.arrayBuffer());
+	return res;
+}
+
+/** Download to a file on disk, refusing anything larger than maxBytes. Returns the size written. */
+export async function downloadToFile(
+	ctx: HttpCtx,
+	url: string,
+	path: string,
+	maxBytes: number
+): Promise<number> {
+	const res = await openDownload(ctx, url);
+	const declared = Number(res.headers.get('content-length'));
+	if (declared > maxBytes) {
+		await res.body?.cancel();
+		throw new Error(
+			`This export is ${Math.round(declared / 1048576)} MB, over the ${Math.round(maxBytes / 1048576)} MB limit (MAX_ARCHIVE_MB).`
+		);
+	}
+	if (!res.body) throw new Error('The download had no body');
+	let size = 0;
+	const limit = new Transform({
+		transform(chunk: Buffer, _enc, cb) {
+			size += chunk.length;
+			// content-length can be missing or wrong: count what really arrives.
+			if (size > maxBytes)
+				cb(
+					new Error(
+						`The download passed the ${Math.round(maxBytes / 1048576)} MB limit (MAX_ARCHIVE_MB).`
+					)
+				);
+			else cb(null, chunk);
+		}
+	});
+	try {
+		await pipeline(
+			Readable.fromWeb(res.body as import('node:stream/web').ReadableStream),
+			limit,
+			createWriteStream(path)
+		);
+	} catch (e) {
+		rmSync(path, { force: true }); // never leave a half-written archive behind
+		throw e;
+	}
+	return size;
 }

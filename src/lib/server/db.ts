@@ -124,6 +124,49 @@ CREATE TABLE IF NOT EXISTS meta_items (
 );
 CREATE INDEX IF NOT EXISTS meta_items_session ON meta_items (session_id, received_at);
 
+-- ---- Chirp: what a user has on the platform. Starts empty; content arrives by import ----
+CREATE TABLE IF NOT EXISTS chirp_profile (
+	session_id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	handle TEXT NOT NULL,
+	bio TEXT NOT NULL DEFAULT '',
+	country TEXT,
+	imported_at INTEGER NOT NULL
+);
+-- One row per post / comment / followed channel / video / library item / watched video / search.
+-- 'kind' says which. meta_json holds the rest of what the source said (JSON object of text values).
+-- source_key is the id the item had where it came from, so importing twice adds nothing twice.
+CREATE TABLE IF NOT EXISTS chirp_items (
+	id TEXT PRIMARY KEY,
+	session_id TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	source_key TEXT NOT NULL,
+	title TEXT NOT NULL DEFAULT '',
+	body TEXT NOT NULL DEFAULT '',
+	url TEXT,
+	time TEXT,
+	media_path TEXT,
+	media_mime TEXT,
+	meta_json TEXT,
+	import_id TEXT,
+	imported_at INTEGER NOT NULL,
+	UNIQUE (session_id, kind, source_key)
+);
+CREATE INDEX IF NOT EXISTS chirp_items_session ON chirp_items (session_id, kind, time);
+-- One run of "bring my content to Chirp". status: awaiting_consent → collecting → done
+CREATE TABLE IF NOT EXISTS chirp_imports (
+	id TEXT PRIMARY KEY,
+	session_id TEXT NOT NULL,
+	grant_id TEXT,
+	groups_json TEXT NOT NULL,
+	range_json TEXT,
+	status TEXT NOT NULL,
+	start_errors_json TEXT,
+	counts_json TEXT,
+	created_at INTEGER NOT NULL,
+	finished_at INTEGER
+);
+
 -- ---- mock platform ----
 CREATE TABLE IF NOT EXISTS mock_grants (
 	id TEXT PRIMARY KEY,
@@ -171,10 +214,17 @@ const g = globalThis as unknown as { __dpDb?: DatabaseSync; __dpSchema?: string 
 /** Create missing tables/columns. Idempotent, so it is safe to run again on an open database. */
 function migrate(conn: DatabaseSync) {
 	conn.exec(SCHEMA);
-	// http_log also records calls we RECEIVE (Meta calling our endpoints).
-	const cols = conn.prepare('PRAGMA table_info(http_log)').all() as { name: string }[];
-	if (!cols.some((c) => c.name === 'direction'))
-		conn.exec("ALTER TABLE http_log ADD COLUMN direction TEXT NOT NULL DEFAULT 'out'");
+	// Columns added after the first release: older workshop databases do not have them yet.
+	addColumn(conn, 'http_log', 'direction', "TEXT NOT NULL DEFAULT 'out'"); // also records calls we RECEIVE
+	addColumn(conn, 'oauth_states', 'flow_json', 'TEXT'); // what to continue into after consent
+	addColumn(conn, 'mock_grants', 'session_id', 'TEXT'); // whose Chirp content a grant exports
+	addColumn(conn, 'chirp_items', 'meta_json', 'TEXT'); // details beyond title/body (videos, library)
+}
+
+function addColumn(conn: DatabaseSync, table: string, column: string, ddl: string) {
+	const cols = conn.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+	if (!cols.some((c) => c.name === column))
+		conn.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
 }
 
 export function db(): DatabaseSync {

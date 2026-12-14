@@ -36,15 +36,24 @@
 
 <section>
 	<h1 class="text-3xl font-bold tracking-tight">Move your data, the way EU law intends</h1>
-	<p class="mt-3 max-w-3xl text-slate-600">
-		This app is a third-party client of platform portability APIs. Run the full flow against <strong>
-			Chirp
-		</strong>
-		(a mock platform built into this app), then against
-		<strong>Google's Data Portability API</strong>. Watch every HTTP call in the inspector. The
-		question for your platform:
-		<em>what would you need to expose so an app like this works with you?</em>
-	</p>
+</section>
+
+<section
+	class="mt-6 flex flex-wrap items-center gap-4 rounded-xl border border-sky-200 bg-sky-50 p-5"
+>
+	<div class="min-w-0 flex-1">
+		<h2 class="font-semibold text-sky-900">Try it with your own content</h2>
+		<p class="mt-1 text-sm text-sky-900/80">
+			Bring your public YouTube videos and your Google Play library from Google to Chirp, the mock
+			platform in this app. You choose what comes over and review it first.
+		</p>
+	</div>
+	<a
+		href={resolve('/mock-platform/import')}
+		class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
+	>
+		Import from Google
+	</a>
 </section>
 
 <section class="mt-8 grid gap-4 sm:grid-cols-3">
@@ -71,14 +80,14 @@
 
 <section class="mt-8">
 	<h2 class="text-sm font-semibold tracking-wide text-slate-500 uppercase">Providers</h2>
-	<div class="mt-3 grid gap-4 sm:grid-cols-3">
-		{#each data.providers as p (p.id)}
+	<div class="mt-3 grid gap-4 sm:grid-cols-2">
+		{#each data.providers.filter((p) => p.id !== 'mock') as p (p.id)}
 			<div
 				class="flex flex-col rounded-xl border bg-white p-5 {p.available
 					? 'border-slate-200'
 					: 'border-dashed border-slate-300 opacity-75'}"
 			>
-				<h3 class="text-lg font-semibold">{p.label}</h3>
+				<h3 class="text-lg font-semibold">{p.label}{p.id === 'meta' ? ' (Soon)' : ''}</h3>
 				<p class="mt-1 flex-1 text-sm text-slate-600">{p.tagline}</p>
 				<p class="mt-3 text-xs text-slate-500">{p.legalBasis.join(' · ')}</p>
 				{#if p.available}

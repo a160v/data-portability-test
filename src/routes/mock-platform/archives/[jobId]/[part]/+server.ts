@@ -1,6 +1,10 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getMockJobForDownload, verifySignedUrl } from '#lib/server/mock-platform/platform.js';
+import {
+	getMockJobForDownload,
+	sessionOfMockGrant,
+	verifySignedUrl
+} from '#lib/server/mock-platform/platform.js';
 import { buildArchive, partsFor } from '#lib/server/mock-platform/data.js';
 
 /** Signed, expiring download URL: no bearer token needed, like a Cloud Storage signed URL. */
@@ -18,7 +22,12 @@ export const GET: RequestHandler = ({ params, url }) => {
 	}
 	const job = getMockJobForDownload(params.jobId);
 	if (!job || part >= partsFor(job.group_id)) error(404, 'Archive not found');
-	const zip = buildArchive(job.group_id, part, { start: job.start_time, end: job.end_time });
+	const zip = buildArchive(
+		job.group_id,
+		part,
+		{ start: job.start_time, end: job.end_time },
+		sessionOfMockGrant(job.grant_id)
+	);
 	return new Response(zip as BodyInit, {
 		headers: {
 			'content-type': 'application/zip',

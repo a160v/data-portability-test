@@ -22,9 +22,25 @@ export interface OAuthTokenResponse {
 	scope?: string;
 }
 
-export function toTokenSet(r: OAuthTokenResponse, previous?: TokenSet): TokenSet {
+/**
+ * @param scopeToGroup maps one scope string of the token response to a resource group id, or
+ *   undefined for scopes that are not resource groups.
+ */
+export function toTokenSet(
+	r: OAuthTokenResponse,
+	previous?: TokenSet,
+	scopeToGroup?: (scope: string) => string | undefined
+): TokenSet {
 	const now = Date.now();
+	const scopes =
+		r.scope && scopeToGroup
+			? r.scope
+					.split(/\s+/)
+					.map(scopeToGroup)
+					.filter((g): g is string => Boolean(g))
+			: previous?.scopes;
 	return {
+		scopes,
 		accessToken: r.access_token,
 		expiresAt: now + r.expires_in * 1000,
 		// A refresh response usually omits the refresh token: keep the old one.

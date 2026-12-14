@@ -1,33 +1,38 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { listGrants } from '#lib/server/portability/grants.js';
-import { isProviderId, providerInfo } from '#lib/server/portability/registry.js';
+import { coveredGroups } from '#lib/server/portability/grants.js';
+import { getProvider, isProviderId, providerInfo } from '#lib/server/portability/registry.js';
 
 export const load: PageServerLoad = ({ params, url, locals }) => {
 	if (!isProviderId(params.provider)) error(404, 'Unknown provider');
 	const provider = providerInfo(params.provider);
+	const preselected = url.searchParams.getAll('groups');
 
 	// Groups an active local grant already covers. Only matters for providers that refuse a repeat
-	// of scopes the user already granted. A grant counts until it is revoked or its consent expires,
-	// even if its access token is long dead: the provider still holds it.
-	const now = Date.now();
+	// of scopes the user already granted (see coveredGroups for what "active" means).
 	const alreadyGranted = provider.incrementalAuthNote
-		? [
-				...new Set(
-					listGrants(locals.sessionId)
-						.filter(
-							(g) =>
-								g.provider === provider.id && !g.revokedAt && (!g.expiresAt || g.expiresAt > now)
-						)
-						.flatMap((g) => [...g.oneTime, ...g.timeBased])
-				)
-			]
+		? [...coveredGroups(locals.sessionId, provider.id).keys()]
+		: [];
+
+	// Problems the provider would reject on its own error page, found before the user leaves.
+	const known = new Set(provider.resourceGroups.map((g) => g.id));
+	const probe = preselected.filter((g) => known.has(g));
+	const issues = provider.available
+		? (getProvider(provider.id, locals.sessionId).preflight?.(
+				probe.length ? probe : provider.resourceGroups.slice(0, 1).map((g) => g.id)
+			) ?? [])
 		: [];
 
 	return {
 		provider,
 		alreadyGranted,
+		issues,
 		denied: url.searchParams.get('denied'),
-		preselected: url.searchParams.getAll('groups')
+		// ?problem=exchange&detail=…: the provider recorded consent but the token request failed.
+		problem: url.searchParams.get('problem'),
+		detail: (url.searchParams.get('detail') ?? '').slice(0, 300),
+		// ?covered=a,b: start skipped everything because a grant already covers it.
+		covered: (url.searchParams.get('covered') ?? '').split(',').filter((g) => known.has(g)),
+		preselected
 	};
 };

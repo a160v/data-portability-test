@@ -1,7 +1,8 @@
 import { env } from '../../env';
 import { apiFetch, type HttpCtx } from '../../http';
-import type { PortabilityProvider, RemoteJobState } from '../../portability/types';
+import type { ConsentIssue, PortabilityProvider, RemoteJobState } from '../../portability/types';
 import { mapAccessType, mapState, toTokenSet, type OAuthTokenResponse } from '../common';
+import { consentRequestIssues, groupFromScope } from './preflight';
 import { GOOGLE_GROUPS, scopeUrl } from './scopes';
 
 const API = 'https://dataportability.googleapis.com/v1';
@@ -37,7 +38,10 @@ export function googleProvider(ctx: HttpCtx): PortabilityProvider {
 			: undefined,
 		manageConsentUrl: 'https://myaccount.google.com/connections',
 		incrementalAuthNote:
-			'If Google shows "Error 400: invalid_request", this Google account most likely still has an active authorization for this app that already includes one of the groups you picked. Google will not add the same Data Portability scopes again. Remove the app at Google (Manage at provider), or use "Reset authorization" on the Grants page, then try again.',
+			'Google remembers what this app was granted. If the account still holds an authorization for one of the groups you pick (an export started in the last 14 days, a 30/180-day grant, or a consent this app never finished saving), Google refuses the request with "Error 400: invalid_request", "Incremental auth is not allowed". This app skips groups it knows are granted. If Google still shows the error, remove the app at Google (Manage at provider) or use "Reset authorization" on the Grants page, then try again.',
+		get redirectUri() {
+			return env.google.redirectUri;
+		},
 
 		authorizeUrl({ groups, state, codeChallenge }) {
 			const u = new URL(AUTH);
@@ -54,8 +58,25 @@ export function googleProvider(ctx: HttpCtx): PortabilityProvider {
 			u.searchParams.set('state', state);
 			u.searchParams.set('code_challenge', codeChallenge);
 			u.searchParams.set('code_challenge_method', 'S256');
-			// NEVER set include_granted_scopes=true with DPAPI scopes.
+			// NEVER set include_granted_scopes=true with DPAPI scopes. Sent as an explicit false (the
+			// value Google's own examples use) so no client default or proxy can turn it on.
+			u.searchParams.set('include_granted_scopes', 'false');
 			return u;
+		},
+
+		preflight(groups) {
+			const issues: ConsentIssue[] = [];
+			const id = env.google.clientId;
+			if (id && !/\.apps\.googleusercontent\.com$/.test(id))
+				issues.push({
+					level: 'warn',
+					message:
+						'GOOGLE_CLIENT_ID does not end in .apps.googleusercontent.com. Copy the client id of an OAuth client of type "Web application" from Google Cloud Console.'
+				});
+			// Placeholders for state and challenge: only the shape of the request is checked.
+			const probe = this.authorizeUrl({ groups, state: 'x', codeChallenge: 'x' });
+			issues.push(...consentRequestIssues(probe));
+			return issues;
 		},
 
 		async exchangeCode(code, verifier) {
@@ -69,7 +90,7 @@ export function googleProvider(ctx: HttpCtx): PortabilityProvider {
 					client_secret: env.google.clientSecret
 				}
 			});
-			return toTokenSet(r);
+			return toTokenSet(r, undefined, groupFromScope);
 		},
 
 		async refresh(tokens) {
@@ -81,7 +102,7 @@ export function googleProvider(ctx: HttpCtx): PortabilityProvider {
 					client_secret: env.google.clientSecret
 				}
 			});
-			return toTokenSet(r, tokens);
+			return toTokenSet(r, tokens, groupFromScope);
 		},
 
 		async checkAccess(tokens) {

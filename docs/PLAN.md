@@ -217,7 +217,7 @@ DEV_INSPECTOR=1
 
 ## 6. Build phases (each one is a workshop module)
 
-> **Status (2026-12-09):** phases 1–2 are done (foundation + Chirp mock platform, end to end). The Google adapter is written but not yet tested against the live API (phase 3). Meta (phase 6) is built as a push **destination**, not a client: see [`META.md`](META.md).
+> **Status (2026-12-14):** phases 1–2 are done (foundation + Chirp mock platform, end to end). The Google adapter is written but not yet tested against the live API (phase 3). Chirp now starts empty and receives real content through **Import from Google** (public YouTube videos + Google Play library by default, other YouTube groups optional): see the README. That answers open question 4 below; the Google mapping is built from the schema reference and still needs a check against a real archive. Meta (phase 6) is built as a push **destination**, not a client: see [`META.md`](META.md).
 
 1. **Foundation:** adapter-node, env, db, session, `http.ts` with the inspector, layout and nav, `/` landing page.
 2. **Mock platform end to end:** `/mock-platform/*` plus the `mock` provider. The whole flow (consent → initiate → poll → download → explore) works **with no Google account**. This is the safety net for live demos and the reference for "build your own".
@@ -243,4 +243,4 @@ DEV_INSPECTOR=1
 1. Hosting: local only (laptops) or a shared deployment attendees can reach? This decides adapter-node + VPS vs. something else, and the redirect URIs.
 2. Should attendees sign in with their own Google accounts (test-user list), or only watch a demo account while they work against the mock?
 3. Which Google resource groups matter most for a _social media_ audience? YouTube (`youtube.*`, `myactivity.youtube`) seems the natural fit.
-4. Should the app also cover the **receiving** side, i.e. importing the archive into "your platform", to show the full switch?
+4. ~~Should the app also cover the **receiving** side, i.e. importing the archive into "your platform", to show the full switch?~~ Done: Chirp imports from Google (`/mock-platform/import`).

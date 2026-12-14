@@ -22,7 +22,11 @@
 	}
 
 	async function wipe() {
-		if (!confirm('Delete all grants, tokens, jobs, downloaded archives and logs for this session?'))
+		if (
+			!confirm(
+				'Delete all grants, tokens, jobs, downloaded archives, Chirp content and logs for this session?'
+			)
+		)
 			return;
 		await deleteEverything();
 		message = 'All local data for this session deleted.';

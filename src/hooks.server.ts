@@ -6,11 +6,13 @@ import { resolveSession } from '#lib/server/session.js';
 import { startPoller } from '#lib/server/portability/poller.js';
 import { purgeExpiredArchives } from '#lib/server/portability/archive.js';
 import { purgeExpiredMetaData } from '#lib/server/meta/store.js';
+import { purgeExpiredChirpData } from '#lib/server/chirp/store.js';
 
 export const init: ServerInit = () => {
 	db(); // run migrations
 	purgeExpiredArchives();
 	purgeExpiredMetaData();
+	purgeExpiredChirpData();
 	startPoller();
 };
 

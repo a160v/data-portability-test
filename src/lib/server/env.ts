@@ -91,6 +91,9 @@ export const env = {
 	get archiveTtlHours() {
 		return raw.ARCHIVE_TTL_HOURS;
 	},
+	get maxArchiveBytes() {
+		return raw.MAX_ARCHIVE_MB * 1024 * 1024;
+	},
 	get inspector() {
 		return raw.DEV_INSPECTOR !== '0';
 	}

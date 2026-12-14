@@ -7,6 +7,7 @@ import {
 	groupFromMockScope
 } from '#lib/server/mock-platform/config.js';
 import { createAuthorization } from '#lib/server/mock-platform/platform.js';
+import { getProfile } from '#lib/server/chirp/store.js';
 
 /** FormData value as a string ('' for missing or file values). */
 const field = (f: FormData, key: string) => {
@@ -32,16 +33,18 @@ function validate(params: URLSearchParams) {
 	};
 }
 
-export const load: PageServerLoad = ({ url }) => {
+export const load: PageServerLoad = ({ url, locals }) => {
 	const v = validate(url.searchParams);
 	return {
 		...v,
+		// Whoever is looking at their own Chirp: no made-up persona.
+		handle: getProfile(locals.sessionId).handle,
 		requested: MOCK_GROUPS.filter((g) => v.groups.includes(g.id))
 	};
 };
 
 export const actions: Actions = {
-	default: async ({ request }) => {
+	default: async ({ request, locals }) => {
 		const form = await request.formData();
 		const v = validate(new URLSearchParams(field(form, 'query')));
 		const target = new URL(v.redirectUri);
@@ -66,7 +69,8 @@ export const actions: Actions = {
 			accessType: duration === 'one-time' ? 'one-time' : 'time-based',
 			days: duration === '180' ? 180 : 30,
 			redirectUri: v.redirectUri,
-			challenge: v.challenge
+			challenge: v.challenge,
+			sessionId: locals.sessionId
 		});
 		target.searchParams.set('code', code);
 		redirect(303, target, { external: [target.origin] });

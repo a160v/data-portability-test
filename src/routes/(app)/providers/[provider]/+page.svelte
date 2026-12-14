@@ -17,6 +17,13 @@
 	// Groups an active local grant already covers: the provider may refuse to consent to them again.
 	const granted = $derived(new Set(data.alreadyGranted));
 	const overlap = $derived(selected.filter((id) => granted.has(id)));
+
+	const errors = $derived(data.issues.filter((i) => i.level === 'error'));
+	const warnings = $derived(data.issues.filter((i) => i.level === 'warn'));
+	// Same request again, but without the local "already granted" filter.
+	const forceHref = $derived(
+		`/auth/${p.id}/start?${data.covered.map((g) => `groups=${encodeURIComponent(g)}`).join('&')}&force=1`
+	);
 </script>
 
 <svelte:head><title>{p.label} · Choose data</title></svelte:head>
@@ -40,6 +47,102 @@
 		The user declined at the consent screen (<code>{data.denied}</code>). Nothing was shared. That
 		is a valid outcome your UX must handle.
 	</div>
+{/if}
+
+{#if data.problem === 'exchange'}
+	<div
+		class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+		role="alert"
+	>
+		<p class="font-medium">
+			{p.label} recorded your consent, but this app could not finish signing in.
+		</p>
+		<p class="mt-1">Reason from {p.label}: <code>{data.detail || 'no detail'}</code></p>
+		<p class="mt-1">
+			{p.label} now remembers a consent that this app holds no token for, so it cannot undo it.
+			{#if p.incrementalAuthNote}Asking again will most likely end in "Error 400: invalid_request".
+				Remove this app at {p.label} first{/if}
+			{#if p.manageConsentUrl}
+				(<a
+					href={p.manageConsentUrl}
+					rel="external noopener"
+					target="_blank"
+					class="font-medium underline"
+				>
+					Manage at provider
+				</a>){/if}, and check the client secret and the redirect URI below.
+		</p>
+	</div>
+{/if}
+
+{#if data.covered.length}
+	<div
+		class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+		role="status"
+	>
+		You already hold a {p.label} grant for
+		{#each data.covered as id, i (id)}{i ? ', ' : ''}<code>{id}</code>{/each}, and {p.label} refuses to
+		ask for the same scopes twice, so nothing was requested. Use that grant from the
+		<a href={resolve('/(app)/grants')} class="font-medium underline">Grants page</a>, or reset it
+		there to start over. If you removed the app at {p.label} yourself,
+		<a href={forceHref} rel="external" class="font-medium underline">ask {p.label} anyway</a>.
+	</div>
+{/if}
+
+{#if p.available && errors.length}
+	<div
+		class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+		role="alert"
+	>
+		<p class="font-medium">{p.label} would reject this request. Fix before continuing:</p>
+		<ul class="mt-1 list-disc space-y-1 pl-5">
+			{#each errors as i (i.message)}<li>{i.message}</li>{/each}
+		</ul>
+	</div>
+{/if}
+
+{#if p.available && warnings.length}
+	<div
+		class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+		role="note"
+	>
+		<ul class="list-disc space-y-1 pl-5">
+			{#each warnings as i (i.message)}<li>{i.message}</li>{/each}
+		</ul>
+	</div>
+{/if}
+
+{#if p.available && p.redirectUri}
+	<details class="mt-4 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+		<summary class="cursor-pointer font-medium">What must match at {p.label}</summary>
+		<ul class="mt-2 list-disc space-y-1 pl-5 text-slate-600">
+			<li>
+				Authorized redirect URI, character for character: <code class="break-all">
+					{p.redirectUri}
+				</code>
+			</li>
+			{#if p.id === 'google'}
+				<li>
+					OAuth client type "Web application", with the client id and secret in <code>.env</code>.
+				</li>
+				<li>
+					Data Portability API enabled for the project, and its scopes added to the consent screen.
+				</li>
+				<li>
+					While the app is in Testing, the Google account must be listed as a test user. It has to
+					be a personal account of an adult in a supported region.
+				</li>
+				<li>
+					Every request we send is in the <a
+						href={resolve('/(app)/inspector')}
+						class="text-indigo-700 hover:underline"
+					>
+						HTTP inspector
+					</a>.
+				</li>
+			{/if}
+		</ul>
+	</details>
 {/if}
 
 {#if !p.available}
@@ -72,10 +175,10 @@
 			role="alert"
 		>
 			You already have an active {p.label} grant that covers
-			{#each overlap as id, i (id)}{i ? ', ' : ''}<code>{id}</code>{/each}. Asking for
-			{overlap.length === 1 ? 'it' : 'them'} again will probably fail at {p.label}. Reset that grant
-			on the <a href={resolve('/(app)/grants')} class="font-medium underline">Grants page</a>
-			first, or untick {overlap.length === 1 ? 'it' : 'them'}.
+			{#each overlap as id, i (id)}{i ? ', ' : ''}<code>{id}</code>{/each}. {p.label} refuses to grant
+			the same scopes twice, so {overlap.length === 1 ? 'it' : 'they'} will be left out of the request.
+			To ask again, reset that grant on the
+			<a href={resolve('/(app)/grants')} class="font-medium underline">Grants page</a> first.
 		</div>
 	{/if}
 

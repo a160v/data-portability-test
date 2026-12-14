@@ -24,6 +24,11 @@ export interface TokenSet {
 	expiresAt: number;
 	/** epoch ms; when the refresh token (i.e. the time-based grant) stops working */
 	refreshExpiresAt?: number;
+	/**
+	 * Resource groups the token response says were granted (its `scope` field). A second source
+	 * of truth next to accessType:check, so a grant can still be recorded if that call fails.
+	 */
+	scopes?: string[];
 }
 
 export interface TimeRange {
@@ -41,6 +46,12 @@ export interface RemoteJobState {
 	urls: string[];
 	exportTime?: string;
 	startTime?: string;
+}
+
+/** A problem found before sending the user to the provider's consent screen. */
+export interface ConsentIssue {
+	level: 'error' | 'warn';
+	message: string;
 }
 
 export interface ProviderInfo {
@@ -71,10 +82,18 @@ export interface ProviderInfo {
 	 * grant already covers.
 	 */
 	incrementalAuthNote?: string;
+	/** The redirect URI this app sends. It has to be registered exactly like this at the provider. */
+	redirectUri?: string;
 }
 
 export interface PortabilityProvider extends ProviderInfo {
 	authorizeUrl(opts: { groups: string[]; state: string; codeChallenge: string }): URL;
+	/**
+	 * Checks the consent request (and the client setup behind it) against the provider's published
+	 * rules, so a request the provider will reject is caught here, with a reason, instead of on
+	 * the provider's own error page.
+	 */
+	preflight?(groups: string[]): ConsentIssue[];
 	exchangeCode(code: string, verifier: string): Promise<TokenSet>;
 	refresh(tokens: TokenSet): Promise<TokenSet>;
 	/** Which groups the user actually granted, and with which access type (partial consent!). */

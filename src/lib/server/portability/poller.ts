@@ -1,6 +1,8 @@
 import { dueJobs, pollJob } from './jobs';
 import { purgeExpiredArchives } from './archive';
 import { purgeExpiredMetaData } from '../meta/store';
+import { purgeExpiredChirpData } from '../chirp/store';
+import { keepIfImport } from '../chirp/imports';
 
 const TICK_MS = 3_000;
 const g = globalThis as unknown as { __dpPoller?: ReturnType<typeof setInterval> };
@@ -17,10 +19,12 @@ export function startPoller() {
 		if (running) return;
 		running = true;
 		try {
-			for (const job of dueJobs()) await pollJob(job, job.sessionId);
+			for (const job of dueJobs())
+				await keepIfImport(await pollJob(job, job.sessionId), job.sessionId);
 			if (++ticks % 600 === 0) {
 				purgeExpiredArchives();
 				purgeExpiredMetaData();
+				purgeExpiredChirpData();
 			}
 		} catch (e) {
 			console.error('[poller]', e);

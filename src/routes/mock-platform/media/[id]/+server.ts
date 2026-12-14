@@ -1,12 +1,21 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getPosts, postImageSvg } from '#lib/server/mock-platform/content.js';
+import { readImage } from '#lib/server/chirp/store.js';
 
-/** A user's picture on Chirp (generated, so the repo needs no binary assets). */
-export const GET: RequestHandler = ({ params }) => {
-	const post = getPosts().find((p) => p.id === Number(params.id));
-	if (!post?.scene) error(404, 'No such picture');
-	return new Response(postImageSvg(post), {
-		headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=3600' }
+/**
+ * A picture the user brought to Chirp. It came out of someone else's archive, so it is untrusted:
+ * only PNG/JPEG/GIF/WebP are ever stored (checked by content, never SVG), it is served with a
+ * sandboxing CSP, and only to the session that owns it.
+ */
+export const GET: RequestHandler = ({ params, locals }) => {
+	const img = readImage(locals.sessionId, params.id);
+	if (!img) error(404, 'No such picture');
+	return new Response(img.bytes as BodyInit, {
+		headers: {
+			'content-type': img.mime,
+			'x-content-type-options': 'nosniff',
+			'content-security-policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+			'cache-control': 'private, max-age=300'
+		}
 	});
 };

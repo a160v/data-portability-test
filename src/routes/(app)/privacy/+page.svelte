@@ -27,9 +27,29 @@
 		app is not told who you are on Meta.
 	</p>
 
+	<h2>Importing from Google</h2>
+	<p>
+		If you press <strong>Import from Google</strong> on Chirp, Google asks you to allow this app to copy
+		the kinds of content you ticked (for example your public YouTube videos and your Google Play library).
+		Nothing more is requested, and you can untick any of it on Google's screen. This app downloads the
+		files Google prepares, reads only the data files in them (never the video files themselves), shows
+		you what it found, and adds to your Chirp only what you confirm. That is the only thing it is used
+		for. It is not shared, sold, used for advertising or read by people. Downloading Google's ZIP file
+		to your own device is optional.
+	</p>
+	<p>
+		The use of information received from the Google Data Portability API adheres to the Data
+		Portability API user data and developer policy, including its Limited Use requirements. You can
+		withdraw access at any time in your Google account, and delete what was imported with "Delete my
+		Chirp content" on Chirp.
+	</p>
+
 	<h2>What it stores</h2>
 	<ul>
 		<li>The data you received (files on the server's disk, details in a database).</li>
+		<li>
+			What you imported from Google into Chirp, and the copy of Google's files it was read from.
+		</li>
 		<li>
 			An anonymous session cookie (<code>dp_session</code>, up to 30 days, strictly necessary) that
 			ties your received data to your browser. There is no login.
@@ -44,8 +64,8 @@
 
 	<h2>How long</h2>
 	<p>
-		Received data is deleted automatically after <strong>{data.retentionHours} hours</strong>. You
-		can delete it sooner at any time.
+		Received data, imported Chirp content and Google's downloaded files are deleted automatically
+		after <strong>{data.retentionHours} hours</strong>. You can delete them sooner at any time.
 	</p>
 
 	<h2>Your rights</h2>

@@ -4,6 +4,9 @@ import type { ResourceGroup } from '../portability/types';
  * "Chirp" is a fictional social platform that implements the SAME contract as Google's
  * Data Portability API. In the workshop it plays "your platform": everything under
  * src/routes/mock-platform is what an attending platform would have to build.
+ *
+ * Chirp has no content of its own. A user's Chirp is whatever they brought over (see
+ * $lib/server/chirp), and these export groups hand exactly that back.
  */
 export const MOCK_PLATFORM_NAME = 'Chirp';
 export const MOCK_CLIENT_ID = 'workshop-app';
@@ -33,17 +36,24 @@ export const MOCK_GROUPS: ResourceGroup[] = [
 		supportsTimeFilter: false
 	},
 	{
-		id: 'comments',
-		label: 'Your comments',
+		id: 'videos',
+		label: 'Your videos (details and links)',
 		category: 'Content',
 		sensitivity: 'sensitive',
 		supportsTimeFilter: false
 	},
 	{
-		id: 'messages',
-		label: 'Direct messages',
+		id: 'library',
+		label: 'Your library (apps, books, …)',
 		category: 'Content',
-		sensitivity: 'restricted',
+		sensitivity: 'sensitive',
+		supportsTimeFilter: false
+	},
+	{
+		id: 'comments',
+		label: 'Your comments',
+		category: 'Content',
+		sensitivity: 'sensitive',
 		supportsTimeFilter: false
 	},
 	{
@@ -58,13 +68,6 @@ export const MOCK_GROUPS: ResourceGroup[] = [
 		label: 'Search history',
 		category: 'Activity',
 		sensitivity: 'restricted',
-		supportsTimeFilter: true
-	},
-	{
-		id: 'activity.ads',
-		label: 'Ad interactions',
-		category: 'Activity',
-		sensitivity: 'sensitive',
 		supportsTimeFilter: true
 	},
 	{

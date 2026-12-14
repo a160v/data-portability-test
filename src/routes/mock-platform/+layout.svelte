@@ -8,6 +8,8 @@
 	const onDevView = $derived(page.url.pathname === '/mock-platform/developers');
 	// The toggle only makes sense on the two views of the profile, not on the consent screen.
 	const showToggle = $derived(onDevView || page.url.pathname === '/mock-platform');
+	const onImport = $derived(page.url.pathname.startsWith('/mock-platform/import'));
+	const onConsent = $derived(page.url.pathname.startsWith('/mock-platform/oauth'));
 </script>
 
 <!-- Deliberately different branding: this is "another company's" website. -->
@@ -19,6 +21,14 @@
 				<span class="hidden rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800 sm:inline">
 					mock platform · part of the workshop app
 				</span>
+				{#if !onImport && !onConsent}
+					<a
+						href={resolve('/mock-platform/import')}
+						class="rounded-lg bg-sky-600 px-3 py-1 text-sm font-medium text-white hover:bg-sky-700"
+					>
+						Import from Google
+					</a>
+				{/if}
 				{#if showToggle}
 					<a
 						href={onDevView ? resolve('/mock-platform') : resolve('/mock-platform/developers')}

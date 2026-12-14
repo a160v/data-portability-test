@@ -97,5 +97,10 @@ export const variables = defineEnvVars({
 	},
 	DATA_DIR: { schema: optional('./data') },
 	ARCHIVE_TTL_HOURS: { schema: num(24) },
+	MAX_ARCHIVE_MB: {
+		schema: num(4096),
+		description:
+			'Largest single export file the app will download. A Google archive of YouTube videos holds the video files and can be many GB'
+	},
 	DEV_INSPECTOR: { schema: optional('1') }
 });

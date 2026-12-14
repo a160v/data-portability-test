@@ -59,16 +59,19 @@ export function createAuthorization(opts: {
 	days: number;
 	redirectUri: string;
 	challenge: string | null;
+	/** Whose Chirp content this grant lets the third party export. */
+	sessionId: string;
 }) {
 	const grantId = randomId(9);
 	const now = Date.now();
 	sql.run(
-		'INSERT INTO mock_grants (id, access_type, groups_json, created_at, expires_at) VALUES (?,?,?,?,?)',
+		'INSERT INTO mock_grants (id, access_type, groups_json, created_at, expires_at, session_id) VALUES (?,?,?,?,?,?)',
 		grantId,
 		opts.accessType,
 		JSON.stringify(opts.groups),
 		now,
-		now + (opts.accessType === 'one-time' ? 14 : opts.days) * 864e5
+		now + (opts.accessType === 'one-time' ? 14 : opts.days) * 864e5,
+		opts.sessionId
 	);
 	const code = randomId();
 	sql.run(
@@ -379,6 +382,16 @@ export async function handleApi(request: Request, path: string): Promise<Respons
 	}
 
 	return apiError(404, 'NOT_FOUND', `No such method: ${method} /v1/${path}`);
+}
+
+/** The user whose Chirp a grant exports (null for grants made before they were tied to a user). */
+export function sessionOfMockGrant(grantId: string): string | null {
+	return (
+		sql.get<{ session_id: string | null }>(
+			'SELECT session_id FROM mock_grants WHERE id = ?',
+			grantId
+		)?.session_id ?? null
+	);
 }
 
 export function getMockJobForDownload(jobId: string) {

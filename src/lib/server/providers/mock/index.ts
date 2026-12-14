@@ -5,6 +5,7 @@ import {
 	MOCK_CLIENT_SECRET,
 	MOCK_GROUPS,
 	MOCK_PLATFORM_NAME,
+	groupFromMockScope,
 	mockScope
 } from '../../mock-platform/config';
 import type { PortabilityProvider, RemoteJobState } from '../../portability/types';
@@ -17,6 +18,8 @@ import { mapAccessType, mapState, toTokenSet, type OAuthTokenResponse } from '..
 export function mockProvider(ctx: HttpCtx): PortabilityProvider {
 	const base = () => `${env.baseUrl}/mock-platform`;
 	const redirectUri = () => `${env.baseUrl}/auth/mock/callback`;
+	const scopeToGroup = (scope: string) =>
+		scope.startsWith('chirp.portability.') ? groupFromMockScope(scope) : undefined;
 
 	return {
 		id: 'mock',
@@ -53,7 +56,7 @@ export function mockProvider(ctx: HttpCtx): PortabilityProvider {
 					client_secret: MOCK_CLIENT_SECRET
 				}
 			});
-			return toTokenSet(r);
+			return toTokenSet(r, undefined, scopeToGroup);
 		},
 
 		async refresh(tokens) {
@@ -65,7 +68,7 @@ export function mockProvider(ctx: HttpCtx): PortabilityProvider {
 					client_secret: MOCK_CLIENT_SECRET
 				}
 			});
-			return toTokenSet(r, tokens);
+			return toTokenSet(r, tokens, scopeToGroup);
 		},
 
 		async checkAccess(tokens) {

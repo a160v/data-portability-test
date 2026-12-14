@@ -43,6 +43,27 @@ export const GOOGLE_GROUPS: ResourceGroup[] = [
 		supportsTimeFilter: false
 	},
 	{
+		id: 'youtube.posts',
+		label: 'Community posts',
+		category: 'YouTube',
+		sensitivity: S,
+		supportsTimeFilter: false
+	},
+	{
+		id: 'youtube.comments',
+		label: 'Comments',
+		category: 'YouTube',
+		sensitivity: S,
+		supportsTimeFilter: false
+	},
+	{
+		id: 'youtube.subscriptions',
+		label: 'Channel subscriptions',
+		category: 'YouTube',
+		sensitivity: S,
+		supportsTimeFilter: false
+	},
+	{
 		id: 'myactivity.search',
 		label: 'Search activity',
 		category: 'Search',
@@ -94,6 +115,27 @@ export const GOOGLE_GROUPS: ResourceGroup[] = [
 	{
 		id: 'play.library',
 		label: 'Play library',
+		category: 'Play',
+		sensitivity: S,
+		supportsTimeFilter: false
+	},
+	{
+		id: 'play.installs',
+		label: 'Play app installs',
+		category: 'Play',
+		sensitivity: S,
+		supportsTimeFilter: false
+	},
+	{
+		id: 'play.purchases',
+		label: 'Play purchases',
+		category: 'Play',
+		sensitivity: R,
+		supportsTimeFilter: false
+	},
+	{
+		id: 'play.subscriptions',
+		label: 'Play subscriptions',
 		category: 'Play',
 		sensitivity: S,
 		supportsTimeFilter: false

@@ -8,7 +8,7 @@
 <svelte:head><title>Chirp · Share your data</title></svelte:head>
 
 <div class="mx-auto max-w-lg rounded-2xl border border-sky-200 bg-white p-8 shadow-sm">
-	<p class="text-sm font-medium text-sky-700">Signed in as <strong>@demo</strong></p>
+	<p class="text-sm font-medium text-sky-700">Signed in as <strong>{data.handle}</strong></p>
 	<h1 class="mt-2 text-2xl font-semibold text-slate-900">
 		"Data Portability Workshop" wants a copy of your Chirp data
 	</h1>

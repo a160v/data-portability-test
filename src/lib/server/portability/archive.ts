@@ -1,11 +1,13 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
-import { unzipSync, strFromU8 } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { env } from '../env';
 import { sql } from '../db';
-import { downloadBytes } from '../http';
+import { downloadToFile } from '../http';
 import { deleteMetaSessionData } from '../meta/store';
+import { deleteChirpSessionData } from '../chirp/store';
 import { freshUrls, getJob } from './jobs';
+import { listZip, readZipEntries, type ZipEntry } from './zip';
 import type { NormalizedRecord } from './types';
 
 const archivesDir = () => resolve(env.dataDir, 'archives');
@@ -31,25 +33,44 @@ export interface ArchiveSummary {
 }
 
 /**
- * Download every part (urls[]) of a completed job to disk. ZIPs stay zipped: entries are only
- * read in memory, never extracted to disk (avoids zip-slip from untrusted archives).
+ * Download every part (urls[]) of a completed job to disk, streaming (an archive of YouTube
+ * videos is gigabytes). ZIPs stay zipped: entries are only read in memory, one at a time and
+ * under a size cap, never extracted to disk (avoids zip-slip from untrusted archives).
  */
-export async function ensureDownloaded(jobId: string, sessionId: string) {
-	const job = getJob(jobId, sessionId); // 404 unless this session owns the job
-	const existing = sql.get<{ path: string; downloaded_at: number; purge_at: number }>(
-		'SELECT * FROM archives WHERE job_id = ?',
-		jobId
-	);
-	if (existing && existsSync(existing.path)) return existing;
+type Downloaded = { path: string; downloaded_at: number; purge_at: number };
+const inFlight = new Map<string, Promise<Downloaded>>();
 
+export function ensureDownloaded(jobId: string, sessionId: string): Promise<Downloaded> {
+	const job = getJob(jobId, sessionId); // 404 unless this session owns the job
+	const existing = sql.get<Downloaded>('SELECT * FROM archives WHERE job_id = ?', jobId);
+	if (existing && existsSync(existing.path)) return Promise.resolve(existing);
+
+	// The poller and a page can ask at the same moment: one download, both wait for it.
+	let running = inFlight.get(jobId);
+	if (!running) {
+		running = download(jobId, sessionId, job.provider).finally(() => inFlight.delete(jobId));
+		inFlight.set(jobId, running);
+	}
+	return running;
+}
+
+async function download(jobId: string, sessionId: string, provider: string): Promise<Downloaded> {
 	const urls = await freshUrls(jobId, sessionId);
 	const dir = join(archivesDir(), jobId);
+	rmSync(dir, { recursive: true, force: true }); // leftovers of an earlier, failed attempt
 	mkdirSync(dir, { recursive: true });
 	let bytes = 0;
-	for (const [i, url] of urls.entries()) {
-		const data = await downloadBytes({ sessionId, provider: job.provider }, url);
-		writeFileSync(join(dir, `part-${i}.zip`), data);
-		bytes += data.length;
+	try {
+		for (const [i, url] of urls.entries())
+			bytes += await downloadToFile(
+				{ sessionId, provider },
+				url,
+				join(dir, `part-${i}.zip`),
+				env.maxArchiveBytes
+			);
+	} catch (e) {
+		rmSync(dir, { recursive: true, force: true });
+		throw e;
 	}
 	const now = Date.now();
 	const purgeAt = now + env.archiveTtlHours * 3600_000;
@@ -64,20 +85,82 @@ export async function ensureDownloaded(jobId: string, sessionId: string) {
 	return { path: dir, downloaded_at: now, purge_at: purgeAt };
 }
 
+/**
+ * The copy of one archive part this server already holds, for handing to the user who asked for
+ * it (the optional "Download ZIP" buttons). null when it has not been downloaded (or was purged).
+ */
+export function localArchivePart(
+	jobId: string,
+	sessionId: string,
+	part: number
+): { path: string; bytes: number } | null {
+	getJob(jobId, sessionId); // 404 unless this session owns the job
+	const row = sql.get<{ path: string }>('SELECT path FROM archives WHERE job_id = ?', jobId);
+	if (!row || !Number.isInteger(part) || part < 0) return null;
+	const path = join(row.path, `part-${part}.zip`);
+	try {
+		return { path, bytes: statSync(path).size };
+	} catch {
+		return null;
+	}
+}
+
+const kindOf = (name: string) => name.split('.').pop()?.toLowerCase() ?? '';
+
+const TEXT_EXTS = new Set(['csv', 'json', 'txt']);
+const MAX_TEXT_ENTRY = 25 * 1024 * 1024;
+const MAX_IMAGE_ENTRY = 10 * 1024 * 1024;
+
+/** Entries worth reading into memory: small text files and pictures. Videos and the like never are. */
+const readable = (e: ZipEntry) =>
+	(TEXT_EXTS.has(kindOf(e.name)) && e.size <= MAX_TEXT_ENTRY) ||
+	(Object.hasOwn(IMAGE_TYPES, kindOf(e.name)) && e.size <= MAX_IMAGE_ENTRY);
+
+const partPaths = (dir: string) => {
+	const out: string[] = [];
+	for (let i = 0; existsSync(join(dir, `part-${i}.zip`)); i++) out.push(join(dir, `part-${i}.zip`));
+	return out;
+};
+
+/** The readable entries of every part of a downloaded archive. */
 export function readArchiveParts(dir: string): Record<string, Uint8Array> {
 	const out: Record<string, Uint8Array> = {};
-	for (let i = 0; existsSync(join(dir, `part-${i}.zip`)); i++) {
-		const buf = readFileSync(join(dir, `part-${i}.zip`));
+	for (const path of partPaths(dir)) {
 		try {
-			Object.assign(out, unzipSync(new Uint8Array(buf)));
+			Object.assign(out, readZipEntries(path, readable));
 		} catch {
-			out[`part-${i}`] = new Uint8Array(buf); // not a zip: keep raw
+			/* not a zip: nothing in this part can be read */
 		}
 	}
 	return out;
 }
 
-const kindOf = (name: string) => name.split('.').pop()?.toLowerCase() ?? '';
+/**
+ * The entries an importer can use: CSV/JSON/text files and pictures, each under a size cap.
+ * Everything else is never inflated. A Google archive of YouTube videos carries the video files
+ * themselves; reading those into memory would take the server down.
+ */
+export async function readImportEntries(
+	jobId: string,
+	sessionId: string
+): Promise<Record<string, Uint8Array>> {
+	const a = await ensureDownloaded(jobId, sessionId); // also enforces ownership
+	return readArchiveParts(a.path);
+}
+
+/** Every file in the archive with its size, from the ZIP directory alone (nothing is inflated). */
+function listArchive(dir: string): ArchiveFile[] {
+	const out: ArchiveFile[] = [];
+	for (const path of partPaths(dir)) {
+		try {
+			for (const e of listZip(path))
+				if (!e.name.endsWith('/')) out.push({ name: e.name, bytes: e.size, kind: kindOf(e.name) });
+		} catch {
+			out.push({ name: path.split('/').pop()!, bytes: statSync(path).size, kind: 'zip' });
+		}
+	}
+	return out;
+}
 
 const IMAGE_TYPES: Record<string, string> = {
 	svg: 'image/svg+xml',
@@ -99,7 +182,7 @@ function resolveEntry(file: string, ref: string, entries: Record<string, Uint8Ar
 	return !target.startsWith('..') && Object.hasOwn(entries, target) ? target : undefined;
 }
 
-// Unzipping per image request would be wasteful (a gallery asks for dozens): keep a few archives for a minute.
+// Reading per image request would be wasteful (a gallery asks for dozens): keep a few archives for a minute.
 const entryCache = new Map<string, { at: number; entries: Record<string, Uint8Array> }>();
 async function entriesFor(jobId: string, sessionId: string) {
 	const a = await ensureDownloaded(jobId, sessionId); // also enforces ownership
@@ -177,9 +260,7 @@ export async function summarizeArchive(
 ): Promise<ArchiveSummary> {
 	const a = await ensureDownloaded(jobId, sessionId);
 	const entries = await entriesFor(jobId, sessionId);
-	const files = Object.entries(entries)
-		.map(([name, d]) => ({ name, bytes: d.length, kind: kindOf(name) }))
-		.sort((x, y) => x.name.localeCompare(y.name));
+	const files = listArchive(a.path).sort((x, y) => x.name.localeCompare(y.name));
 	const records = parseRecords(entries);
 
 	const count = (key: (r: NormalizedRecord) => string | null) => {
@@ -227,12 +308,13 @@ export function purgeExpiredArchives() {
 		deleteArchive(row.job_id);
 }
 
-/** "Delete everything": local copies, jobs, grants (tokens) and logs for this session. */
+/** "Delete everything": local copies, jobs, grants (tokens), Chirp content and logs for this session. */
 export function deleteSessionData(sessionId: string) {
 	for (const j of sql.all<{ id: string }>('SELECT id FROM jobs WHERE session_id = ?', sessionId))
 		deleteArchive(j.id);
 	sql.run('DELETE FROM jobs WHERE session_id = ?', sessionId);
 	sql.run('DELETE FROM grants WHERE session_id = ?', sessionId);
 	deleteMetaSessionData(sessionId);
+	deleteChirpSessionData(sessionId);
 	sql.run('DELETE FROM http_log WHERE session_id = ?', sessionId);
 }

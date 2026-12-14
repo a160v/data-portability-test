@@ -39,6 +39,7 @@ export function providerInfo(id: string): ProviderInfo {
 		resourceGroups: p.resourceGroups,
 		renewalUrl: p.renewalUrl,
 		manageConsentUrl: p.manageConsentUrl,
-		incrementalAuthNote: p.incrementalAuthNote
+		incrementalAuthNote: p.incrementalAuthNote,
+		redirectUri: p.redirectUri
 	};
 }

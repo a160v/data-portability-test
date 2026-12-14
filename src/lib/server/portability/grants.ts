@@ -60,23 +60,35 @@ function toGrant(r: GrantRow): Grant {
 
 // ---------- OAuth state (CSRF + PKCE) ----------
 
+/**
+ * What the user was doing when they left for the consent screen. Stored server side (never in the
+ * URL), so the callback can only ever continue into a flow this session started.
+ */
+export interface AuthFlow {
+	kind: 'import';
+	/** chirp_imports.id */
+	importId: string;
+}
+
 export function createAuthState(
 	sessionId: string,
 	provider: string,
 	groups: string[],
-	range: TimeRange | null
+	range: TimeRange | null,
+	flow: AuthFlow | null = null
 ) {
 	const state = randomId();
 	const { verifier, challenge } = pkcePair();
 	sql.run('DELETE FROM oauth_states WHERE created_at < ?', Date.now() - STATE_TTL_MS);
 	sql.run(
-		'INSERT INTO oauth_states (state, session_id, provider, verifier, groups_json, range_json, created_at) VALUES (?,?,?,?,?,?,?)',
+		'INSERT INTO oauth_states (state, session_id, provider, verifier, groups_json, range_json, flow_json, created_at) VALUES (?,?,?,?,?,?,?,?)',
 		state,
 		sessionId,
 		provider,
 		verifier,
 		JSON.stringify(groups),
 		range ? JSON.stringify(range) : null,
+		flow ? JSON.stringify(flow) : null,
 		Date.now()
 	);
 	return { state, challenge };
@@ -87,6 +99,7 @@ export function consumeAuthState(state: string, sessionId: string, provider: str
 		verifier: string;
 		groups_json: string;
 		range_json: string | null;
+		flow_json: string | null;
 		created_at: number;
 		session_id: string;
 		provider: string;
@@ -103,7 +116,8 @@ export function consumeAuthState(state: string, sessionId: string, provider: str
 	return {
 		verifier: row.verifier,
 		groups: JSON.parse(row.groups_json) as string[],
-		range: row.range_json ? (JSON.parse(row.range_json) as TimeRange) : null
+		range: row.range_json ? (JSON.parse(row.range_json) as TimeRange) : null,
+		flow: row.flow_json ? (JSON.parse(row.flow_json) as AuthFlow) : null
 	};
 }
 
@@ -143,6 +157,36 @@ export function saveGrant(opts: {
 		opts.tokens.refreshExpiresAt ?? null
 	);
 	return id;
+}
+
+/** Google resets a grant itself this long after the first export started with it. */
+const AUTO_RESET_MS = 14 * 864e5;
+
+/**
+ * Resource groups the provider most likely still holds consent for, for grants this session
+ * made: group id → grant id. A grant counts until it is revoked, its consent has expired, or (no
+ * refresh token) the provider's own automatic reset has run. Used to avoid asking for the same
+ * scopes twice, which Google refuses with "Error 400: invalid_request" (incremental auth).
+ */
+export function coveredGroups(sessionId: string, provider: string): Map<string, string> {
+	const now = Date.now();
+	const firstExport = new Map(
+		sql
+			.all<{ grant_id: string; first: number }>(
+				'SELECT grant_id, MIN(created_at) AS first FROM jobs WHERE session_id = ? GROUP BY grant_id',
+				sessionId
+			)
+			.map((r) => [r.grant_id, r.first])
+	);
+	const out = new Map<string, string>();
+	for (const g of listGrants(sessionId)) {
+		if (g.provider !== provider || g.revokedAt) continue;
+		if (g.expiresAt && g.expiresAt <= now) continue;
+		const first = firstExport.get(g.id);
+		if (!g.expiresAt && first && first + AUTO_RESET_MS <= now) continue;
+		for (const group of [...g.oneTime, ...g.timeBased]) if (!out.has(group)) out.set(group, g.id);
+	}
+	return out;
 }
 
 export function listGrants(sessionId: string): Grant[] {

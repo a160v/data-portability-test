@@ -87,8 +87,9 @@
 	<section class="mt-6 rounded-xl border border-slate-200 bg-white p-4">
 		<h2 class="font-semibold">Download ({job.urlCount} part{job.urlCount === 1 ? '' : 's'})</h2>
 		<p class="text-xs text-slate-500">
-			Signed URLs expire (Google: 6 h; data kept 14 days), so the server fetches fresh ones on every
-			click and proxies the file. The signed URL never reaches the browser.
+			Signed URLs expire (Google: 6 h; data kept 14 days). If this server already holds a copy it
+			hands you that; otherwise it fetches a fresh signed URL and streams the file through. The
+			signed URL never reaches the browser, and downloading is always optional.
 		</p>
 		<ul class="mt-2 flex flex-wrap gap-2 text-sm">
 			{#each Array.from({ length: job.urlCount }, (_, i) => i) as i (i)}
